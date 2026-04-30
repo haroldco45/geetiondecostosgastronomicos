@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Costos - Vibras Positivas HM</title>
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <style>
+        :root { --primary: #2c3e50; --accent: #e67e22; --success: #27ae60; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; background: #f0f2f5; color: #333; }
+        .header { background: var(--primary); color: white; padding: 1rem; text-align: center; }
+        .container { max-width: 800px; margin: 20px auto; padding: 15px; }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        h3 { border-bottom: 2px solid var(--accent); padding-bottom: 5px; color: var(--primary); }
+        .grid-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        input, select { width: 100%; padding: 10px; margin: 5px 0; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        .btn-group { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+        button { flex: 1; padding: 12px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; transition: 0.3s; color: white; }
+        .btn-save { background: var(--success); }
+        .btn-excel { background: #1d6f42; }
+        .btn-backup { background: #2980b9; }
+        .btn-restore { background: #8e44ad; }
+        footer { text-align: center; padding: 20px; font-size: 0.9em; color: #7f8c8d; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>Vibras Positivas HM</h1>
+    <p>Control de Costos y Mermas Gastronómicas</p>
+</div>
+
+<div class="container">
+    <div class="card">
+        <h3>1. Entrada de Insumos (Costo Bruto)</h3>
+        <div class="grid-inputs">
+            <input type="text" id="insumo" placeholder="Nombre del Insumo (ej. Lomo)">
+            <input type="number" id="pesoBruto" placeholder="Peso Bruto (kg/gr)">
+            <input type="number" id="precioCompra" placeholder="Precio de Compra ($)">
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>2. Merma y Rendimiento</h3>
+        <div class="grid-inputs">
+            <input type="number" id="pesoNeto" placeholder="Peso Neto (post-limpieza)">
+            <select id="tipoMerma">
+                <option value="Tecnica">Merma Técnica (Piel, hueso, grasa)</option>
+                <option value="Operativa">Merma Operativa (Error/Desecho)</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>3. Costo de Venta y Margen</h3>
+        <div class="grid-inputs">
+            <input type="number" id="precioVenta" placeholder="Precio de Venta Sugerido">
+            <button class="btn-save" onclick="guardarRegistro()">Guardar Registro</button>
+        </div>
+    </div>
+
+    <div class="btn-group">
+        <button class="btn-excel" onclick="exportarExcel()">📊 Exportar Excel</button>
+        <button class="btn-backup" onclick="generarBackup()">💾 Backup JSON</button>
+        <button class="btn-restore" onclick="document.getElementById('fileInput').click()">📂 Restaurar</button>
+        <input type="file" id="fileInput" style="display:none" onchange="restaurarBackup(event)">
+    </div>
+</div>
+
+<footer>
+    &copy; 2026 Todos los derechos reservados a <strong>Vibras Positivas HM</strong>
+</footer>
+
+<script>
+    let db = JSON.parse(localStorage.getItem('vibras_hm_data')) || [];
+
+    function guardarRegistro() {
+        const insumo = document.getElementById('insumo').value;
+        const bruto = parseFloat(document.getElementById('pesoBruto').value);
+        const neto = parseFloat(document.getElementById('pesoNeto').value);
+        const precio = parseFloat(document.getElementById('precioCompra').value);
+        const venta = parseFloat(document.getElementById('precioVenta').value);
+
+        if (!insumo || !bruto || !neto) return alert("Completa los datos básicos");
+
+        // Fórmulas del libro de De Pasquale
+        const mermaFisica = bruto - neto;
+        const porcentajeRendimiento = (neto / bruto) * 100;
+        const costoKiloReal = precio / (neto / bruto) / bruto; // Factor de corrección
+        const costoPorcentaje = ((precio / venta) * 100).toFixed(2);
+
+        const nuevo = {
+            fecha: new Date().toLocaleDateString(),
+            insumo,
+            pesoBruto: bruto,
+            pesoNeto: neto,
+            merma: mermaFisica.toFixed(2),
+            rendimiento: porcentajeRendimiento.toFixed(2) + "%",
+            costoReal: costoKiloReal.toFixed(2),
+            precioVenta: venta,
+            margenContribucion: (venta - costoKiloReal).toFixed(2),
+            foodCost: costoPorcentaje + "%"
+        };
+
+        db.push(nuevo);
+        localStorage.setItem('vibras_hm_data', JSON.stringify(db));
+        alert("Registro añadido con éxito");
+        limpiarCampos();
+    }
+
+    function exportarExcel() {
+        const ws = XLSX.utils.json_to_sheet(db);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Costos");
+        XLSX.writeFile(wb, "Informe_Gestion_VibrasPositivasHM.xlsx");
+    }
+
+    function generarBackup() {
+        const blob = new Blob([JSON.stringify(db)], {type: "application/json"});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "backup_vibras_pos_hm.json";
+        a.click();
+    }
+
+    function restaurarBackup(e) {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            db = JSON.parse(event.target.result);
+            localStorage.setItem('vibras_hm_data', JSON.stringify(db));
+            alert("Sincronización completada");
+            location.reload();
+        };
+        reader.readAsText(e.target.files[0]);
+    }
+
+    function limpiarCampos() {
+        document.querySelectorAll('input').forEach(i => i.value = '');
+    }
+</script>
+</body>
+</html>
